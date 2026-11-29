@@ -24,6 +24,10 @@ uv run main.py model=rf feature_set=best
 uv run main.py feature_set.use=[base,family,cabin]
 uv run main.py imputation=none encoding=none
 
+С флагом save_submission=true main.py сохраняет сабмит в data/submissions/<Model>_<feature_set>_<config_hash>.csv (работает без MLflow):
+
+uv run main.py model=rf feature_set=best save_submission=true
+
 вариации:
 
 uv run main.py mlflow.enabled=false
@@ -90,6 +94,10 @@ uv run tune.py model=catboost preprocessing=native
 uv run python utilki/submit.py cli.run_id=<RUN_ID>
 uv run python utilki/submit.py cli.model_uri=models:/<name>/champion
 uv run python utilki/submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
+
+Сабмит можно получить и без MLflow — прямо при обучении, флагом save_submission=true (файл кладётся в data/submissions/):
+
+uv run main.py model=rf feature_set=best save_submission=true
 
 После загрузки на Kaggle записать Public LB скор в ран:
 

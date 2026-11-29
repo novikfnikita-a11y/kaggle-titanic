@@ -18,6 +18,8 @@ mlflow:
 
 seed: 42
 
+save_submission: false
+
 cli:
   model_uri: null
   run_id: null

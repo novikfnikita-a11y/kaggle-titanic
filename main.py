@@ -62,6 +62,21 @@ def main(cfg: DictConfig) -> None:
         id_column=cfg.data.id_column,
     )
 
+    label = model_label(cfg)
+    fingerprint = config_fingerprint(cfg)
+
+    if cfg.get("save_submission"):
+        submission_path = Path(
+            cfg.cli.get("output_path")
+            or project_root
+            / "data"
+            / "submissions"
+            / f"{label}_{cfg.feature_set.name}_{fingerprint}.csv"
+        )
+        submission_path.parent.mkdir(parents=True, exist_ok=True)
+        result.test_predictions.to_csv(submission_path, index=False)
+        print(f"\nsubmission saved to {submission_path}")
+
     if not cfg.mlflow.enabled:
         print("\nlogging disabled (mlflow.enabled=false)")
         return
@@ -69,8 +84,6 @@ def main(cfg: DictConfig) -> None:
     connect(cfg)
     mlflow.set_experiment(cfg.mlflow.experiment_name)
 
-    fingerprint = config_fingerprint(cfg)
-    label = model_label(cfg)
     run_name = (
         cfg.mlflow.get("run_name")
         or f"{label}_{cfg.feature_set.name}_{fingerprint}"
