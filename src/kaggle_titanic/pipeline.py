@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from hydra.utils import instantiate
-from omegaconf import DictConfig
+from hydra.utils import get_class, instantiate
+from omegaconf import DictConfig, OmegaConf
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import StackingClassifier, VotingClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import (
@@ -17,48 +16,6 @@ from sklearn.preprocessing import (
 
 from .features import add_features
 from .transformers import SelectColumns
-
-
-def _as_pairs(estimators) -> list[tuple[str, Any]]:
-    """Нормализует список базовых моделей в list[(name, estimator)].
-
-    Нужно, потому что Hydra передаёт вложенные списки как ListConfig, а
-    sklearn ожидает обычный список кортежей.
-
-    Аргументы:
-        estimators: итерируемое из пар [name, estimator].
-
-    Возвращает:
-        list[(name, estimator)].
-    """
-    return [(name, estimator) for name, estimator in estimators]
-
-
-def build_voting(estimators, **kwargs) -> VotingClassifier:
-    """Собирает VotingClassifier из конфига (мягкое/жёсткое голосование).
-
-    Аргументы:
-        estimators: список пар [name, estimator] из конфига Hydra.
-        kwargs: остальные параметры VotingClassifier (voting, weights, n_jobs).
-
-    Возвращает:
-        VotingClassifier с нормализованными estimators.
-    """
-    return VotingClassifier(_as_pairs(estimators), **kwargs)
-
-
-def build_stacking(estimators, **kwargs) -> StackingClassifier:
-    """Собирает StackingClassifier из конфига (мета-модель поверх базовых).
-
-    Аргументы:
-        estimators: список пар [name, estimator] из конфига Hydra.
-        kwargs: остальные параметры StackingClassifier (final_estimator, cv,
-            passthrough, n_jobs).
-
-    Возвращает:
-        StackingClassifier с нормализованными estimators.
-    """
-    return StackingClassifier(_as_pairs(estimators), **kwargs)
 
 
 def resolve_feature_columns(
@@ -209,22 +166,112 @@ def build_pipeline(
     return Pipeline(steps=steps)
 
 
+def build_base_pipeline(
+    spec: DictConfig,
+    groups: DictConfig,
+) -> tuple[Pipeline, list[str]]:
+    """Собирает полный pipeline одной базовой модели ансамбля.
+
+    У каждой базовой модели свои признаки и препроцессинг: spec задаёт
+    estimator, feature_set (use/exclude/scale), imputer, encoders,
+    native_categorical и, опционально, cat_feature_arg.
+
+    Аргументы:
+        spec: конфиг базовой модели (estimator, feature_set, imputer,
+            encoders, native_categorical, cat_feature_arg).
+        groups: общий конфиг groups (источник описания признаков).
+
+    Возвращает:
+        (pipeline, columns): pipeline от raw-строк до предсказания и список
+        колонок на входе estimator'а.
+    """
+    numeric, categorical, ordinal = resolve_feature_columns(
+        groups, spec.feature_set
+    )
+    cat_columns = categorical_columns(categorical, ordinal)
+
+    estimator = instantiate(spec.estimator)
+    native_categorical = spec.get("native_categorical", False)
+    cat_arg = spec.get("cat_feature_arg")
+    if cat_arg:
+        estimator.set_params(**{cat_arg: tuple(cat_columns)})
+        native_categorical = True
+
+    imputer_cfg = spec.get("imputer")
+    imputer = instantiate(imputer_cfg) if imputer_cfg else None
+    encoders = [instantiate(encoder) for encoder in spec.get("encoders", [])]
+
+    pipeline = build_pipeline(
+        numeric=numeric,
+        categorical=categorical,
+        ordinal=ordinal,
+        estimator=estimator,
+        imputer=imputer,
+        encoders=encoders,
+        scale=spec.feature_set.get("scale", True),
+        native_categorical=native_categorical,
+    )
+    return pipeline, numeric + cat_columns
+
+
+def build_ensemble(
+    ensemble_cfg: DictConfig,
+    groups: DictConfig,
+) -> tuple[Any, list[str]]:
+    """Собирает Voting/Stacking ансамбль из базовых моделей.
+
+    Каждая базовая модель — полный pipeline (features -> ... -> prep -> clf)
+    со своими признаками и препроцессингом. Контейнер задаётся через
+    ensemble_cfg._target_ (sklearn.ensemble.*), базовые модели — в
+    ensemble_cfg.estimators как словарь name -> spec.
+
+    Аргументы:
+        ensemble_cfg: конфиг контейнера (_target_, estimators) и его параметры
+            (voting, weights, final_estimator, cv, passthrough, n_jobs).
+        groups: общий конфиг groups.
+
+    Возвращает:
+        (estimator, columns): инстанцированный ансамбль и объединённый список
+        колонок базовых моделей.
+    """
+    base: list[tuple[str, Pipeline]] = []
+    columns: list[str] = []
+    for name, spec in ensemble_cfg.estimators.items():
+        pipeline, model_columns = build_base_pipeline(spec, groups)
+        base.append((name, pipeline))
+        columns += model_columns
+
+    container = get_class(str(ensemble_cfg["_target_"]))
+    kwargs: dict[str, Any] = {}
+    for key, value in ensemble_cfg.items():
+        if key in ("_target_", "estimators"):
+            continue
+        kwargs[key] = instantiate(value) if OmegaConf.is_config(value) else value
+
+    return container(base, **kwargs), list(dict.fromkeys(columns))
+
+
 def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
     """Инстанцирует pipeline и финальный estimator из конфига Hydra.
 
-    Финальный шаг берётся из cfg.ensemble.estimator (Voting/Stacking), если он
-    задан, иначе из cfg.model.estimator (одиночная модель). Базовые модели
-    ансамбля работают на общих предобработанных признаках.
+    Если задан cfg.ensemble.estimator (Voting/Stacking) — собирается ансамбль,
+    где каждая базовая модель имеет свои признаки и препроцессинг. Иначе
+    собирается одиночная модель из cfg.model.estimator на общем препроцессинге.
 
     Аргументы:
-        cfg: полный конфиг (model.estimator, ensemble.estimator,
+        cfg: полный конфиг (ensemble.estimator либо model.estimator,
             imputation.imputer, encoding.encoders, groups, feature_set,
             preprocessing).
 
     Возвращает:
-        (pipeline, columns): собранный Pipeline (с clf) и итоговый список
-        имён колонок, скормленных estimator'у (для логирования).
+        (pipeline, columns): собранный Pipeline и список имён колонок,
+        скормленных финальному estimator'у (для логирования).
     """
+    ensemble_cfg = cfg.ensemble.get("estimator")
+    if ensemble_cfg is not None:
+        estimator, columns = build_ensemble(ensemble_cfg, cfg.groups)
+        return Pipeline(steps=[("clf", estimator)]), columns
+
     imputer_cfg = cfg.imputation.get("imputer")
     imputer = instantiate(imputer_cfg) if imputer_cfg else None
     encoders = [instantiate(encoder) for encoder in cfg.encoding.encoders]
@@ -235,16 +282,11 @@ def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
     cat_columns = categorical_columns(categorical, ordinal)
 
     native_categorical = cfg.preprocessing.get("native_categorical", False)
-
-    ensemble_cfg = cfg.ensemble.get("estimator")
-    if ensemble_cfg is not None:
-        estimator = instantiate(ensemble_cfg)
-    else:
-        estimator = instantiate(cfg.model.estimator)
-        cat_arg = cfg.model.get("cat_feature_arg")
-        if cat_arg:
-            estimator.set_params(**{cat_arg: tuple(cat_columns)})
-            native_categorical = True
+    estimator = instantiate(cfg.model.estimator)
+    cat_arg = cfg.model.get("cat_feature_arg")
+    if cat_arg:
+        estimator.set_params(**{cat_arg: tuple(cat_columns)})
+        native_categorical = True
 
     pipeline = build_pipeline(
         numeric=numeric,
