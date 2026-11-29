@@ -4,10 +4,7 @@
 
 uv sync
 
-По умолчанию обучение идёт БЕЗ логирования в MLflow (в conf/config.yaml стоит mlflow.enabled: false), поэтому MLflow UI для запуска не нужен. Чтобы писать прогоны в MLflow, запусти сервер заранее (conf/config.yaml указывает на http://127.0.0.1:5000) и включи флаг:
-
-uv run mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///mlflow.db
-uv run main.py mlflow.enabled=true
+По умолчанию обучение идёт БЕЗ логирования в MLflow (в conf/config.yaml стоит mlflow.enabled: False )
 
 обучение с дефолтными параметрами = logreg, feature_set baseline, импутация age_group_median, кодирование frequency, препроцессинг onehot, StratifiedKFold на 5 фолдов. сохраняется ансамбль из моделей фолдов
 
@@ -27,7 +24,7 @@ uv run main.py model=catboost preprocessing=native
 
 mlflow.enabled=false обучает без логирования в mlvlow 
 
-cv.ensemble=false ---обучить 1 модель на всех фолдах . true - сохранить все модели и усреднять предсказания
+cv.ensemble=false - обучить 1 модель на всех фолдах . true - сохранить все модели и усреднять предсказания
 
 
 через cv.splitter можно указать какой сплитер нужен как _target_. 
@@ -48,7 +45,7 @@ uv run main.py ensemble=voting 'ensemble.estimator.estimators.gbm.feature_set.sc
 uv run main.py ensemble=voting 'ensemble.estimator.estimators.logreg.imputer=null'
 uv run main.py ensemble=stacking 'ensemble.estimator.final_estimator={_target_:sklearn.linear_model.LogisticRegression,C:0.5}'
 
-Пример spec базовой модели в conf/ensemble/voting.yaml (у каждой модели свой набор):
+Пример базовой модели в conf/ensemble/voting.yaml
 
 estimators:
   logreg:
