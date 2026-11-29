@@ -1,5 +1,11 @@
 Kaggle Titanic. Python 3.12 и uv. sklearn Pipeline, группы конфигов Hydra, MLflow.
 
+## Результаты
+
+Средний Public LB по 16 сабмитам: **0.77033**.
+
+Лучший прогон — **RandomForest** на `feature_set=best` (сабмит `RandomForestClassifier_best_cv8429_ea740f7e.csv`): CV accuracy 0.8429, Public LB **0.77751**. Воспроизводится через `uv run main.py model=rf feature_set=best`.
+
 Установка: поставить зависимости и положить файлы соревнования в data/raw/train.csv и data/raw/test.csv (целевая колонка Survived, id колонка PassengerId):
 
 uv sync
