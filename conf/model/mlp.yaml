@@ -1,0 +1,30 @@
+name: TorchMLP
+
+estimator:
+  _target_: kaggle_titanic.torch_models.TorchMLPClassifier
+  _recursive_: false
+  hidden_sizes: [64, 32]
+  activation:
+    _target_: torch.nn.ReLU
+  batchnorm: false
+  dropout: 0.0
+  optimizer:
+    _target_: torch.optim.Adam
+    lr: 0.001
+    weight_decay: 0.0
+  loss:
+    _target_: torch.nn.BCEWithLogitsLoss
+  scheduler: null
+  scheduler_interval: epoch
+  epochs: 100
+  batch_size: 64
+  random_state: ${seed}
+  device: cpu
+
+search:
+  clf__hidden_sizes: [[64], [64, 32], [128, 64, 32]]
+  clf__batchnorm: [false, true]
+  clf__dropout: [0.0, 0.2, 0.4]
+  clf__optimizer:
+    - {_target_: torch.optim.Adam, lr: 0.001}
+    - {_target_: torch.optim.AdamW, lr: 0.0003, weight_decay: 0.0001}

@@ -1,44 +1,64 @@
-Reproducible Kaggle Titanic pipeline: scikit-learn Pipeline (features -> encode -> impute -> prep -> clf), Hydra config groups, MLflow tracking. Python 3.12, managed with uv.
+Kaggle Titanic. Python 3.12 и uv. sklearn Pipeline, группы конфигов Hydra, MLflow.
 
-To run it, install the dependencies, place the competition files at data/raw/train.csv and data/raw/test.csv (Survived is the target, PassengerId the id column), and start the MLflow UI that conf/config.yaml points at (http://127.0.0.1:5000). Training logs through it, so it must already be running; mlflow ui serves that address backed by sqlite:///mlflow.db with artifacts under ./mlartifacts:
+Установка: поставить зависимости, положить файлы соревнования в data/raw/train.csv и data/raw/test.csv (целевая колонка Survived, id колонка PassengerId), запустить MLflow UI, на который указывает conf/config.yaml (http://127.0.0.1:5000). Обучение пишет через него, поэтому UI должен работать заранее:
 
-```bash
 uv sync
 uv run mlflow ui
-```
 
-Training runs main.py through Hydra. It composes conf/config.yaml (defaults: logreg, baseline feature_set, age_group_median imputation, frequency encoding, onehot preprocessing), builds the pipeline, runs cross-validation (StratifiedKFold by default; any sklearn splitter via cv.splitter), predicts the test set, and logs everything to the active MLflow run: the resolved config, flat params, tags (model, seed, cv, feature_set, config_hash), selected features, per-fold metrics, test predictions, the byte-for-byte submission CSV, and the fitted model. Feature engineering and the fitted transformers live inside the pipeline, so they are refit on each fold's train split and never leak. Any config group can be overridden on the command line, -m sweeps combinations, and mlflow.enabled=false skips MLflow entirely (no server needed):
+обучение с дефолтными параметрами = logreg, feature_set baseline, импутация age_group_median, кодирование frequency, препроцессинг onehot, StratifiedKFold на 5 фолдов. сохраняется ансамбль из моделей фолдов
 
-```bash
-uv run python main.py
-uv run python main.py model=rf feature_set=best
-uv run python main.py feature_set.use=[base,family,cabin]
-uv run python main.py imputation=none encoding=none
-uv run python main.py mlflow.enabled=false
-uv run python main.py -m feature_set=baseline,best model=logreg,rf
-```
 
-Runs are keyed by run_id; the auto run name is {model}_{feature_set}_{config_hash}, where config_hash is a short sha256 of the resolved config without the hydra, mlflow and cli blocks, so an identical hash means an identical experiment. The final model is the fold ensemble by default (soft vote over the five fold models); cv.ensemble=false refits a single model on all data instead.
 
-Hyperparameter search is a separate MLflow run via tune.py; the method is chosen in config (tuning=grid|random) and the grid lives in conf/model/<name>.yaml under search:. It logs the best params and cv_results to MLflow (skipped when mlflow.enabled=false):
+uv run main.py
+uv run main.py model=rf feature_set=best
+uv run main.py feature_set.use=[base,family,cabin]
+uv run main.py imputation=none encoding=none
 
-```bash
-uv run python tune.py model=rf
-uv run python tune.py model=rf tuning=random
-```
+вариации:
 
-To produce a Kaggle submission, point submit.py at a run or a registered model (models:/titanic-<model>/champion). It loads the model, feeds the raw test rows through the pipeline, and writes data/submissions/{model}_{feature_set}_cv{...}_{run_id}.csv with columns [PassengerId, Survived]:
+uv run main.py mlflow.enabled=false
+uv run main.py cv.ensemble=false
+uv run main.py 'cv.splitter._target_=sklearn.model_selection.KFold'
+uv run main.py model=catboost preprocessing=native
 
-```bash
-uv run python submit.py cli.run_id=<RUN_ID>
-uv run python submit.py cli.model_uri=models:/titanic-logisticregression/champion
-uv run python submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
-```
+mlflow.enabled=false обучает без логирования в mlvlow 
 
-After uploading to Kaggle, record the public leaderboard score back into the run:
+cv.ensemble=false ---обучить 1 модель на всех фолдах . true - сохранить все модели и усреднять предсказания
 
-```bash
-uv run python record_lb.py cli.run_id=<RUN_ID> cli.score=0.78472
-```
 
-Feature groups are declared once in conf/features.yaml and selected by name from conf/feature_set/*.yaml; models, imputation, encoding, native-vs-onehot categorical handling and the tuning method live in conf/model/*.yaml, conf/imputation/*.yaml, conf/encoding/*.yaml, conf/preprocessing/*.yaml and conf/tuning/*.yaml. data/, outputs/, mlartifacts/ and mlflow.db are gitignored.
+через cv.splitter можно указать какой сплитер нужен как _target_. 
+ 
+preprocessing=native передаёт категориальные колонки в CatBoost и LightGBM как category.
+
+нейросеть активация, оптимизатор, лосс и планировщик задаются как _target_  в конфиге:
+
+uv run main.py model=mlp feature_set=best
+uv run main.py model=mlp model.estimator.hidden_sizes=[128,64,32] model.estimator.dropout=0.3 model.estimator.batchnorm=true
+uv run main.py model=mlp 'model.estimator.activation={_target_:torch.nn.GELU}'
+uv run main.py model=mlp 'model.estimator.optimizer={_target_:torch.optim.AdamW,lr:0.0003,weight_decay:0.0001}'
+uv run main.py model=mlp 'model.estimator.scheduler={_target_:torch.optim.lr_scheduler.CosineAnnealingLR,T_max:100}'
+uv run main.py model=mlp 'model.estimator.loss={_target_:torch.nn.CrossEntropyLoss}' model.estimator.epochs=200
+
+estimator это kaggle_titanic.torch_models.TorchMLPClassifier, дефолты в conf/model/mlp.yaml. скалярные ручки: hidden_sizes (список размеров слоёв), dropout, batchnorm, epochs, batch_size, scheduler_interval (epoch|step), device. компоненты как _target_: activation (torch.nn.*), optimizer (torch.optim.*), loss (BCEWithLogitsLoss|CrossEntropyLoss), scheduler (любой torch lr_scheduler или null; шаг задаётся scheduler_interval). 
+
+ран идентифицируется по run_id. (имя дефолтное у рана это {model}_{feature_set}_{config_hash})
+
+тюнинг это отдельный ран через tune.py . метод подбора задаётся в конфиге (tuning=grid|random) сетка лежит в conf/model/<name>.yaml в ключе search:
+
+примеры запуска тюнинга   : 
+
+uv run tune.py model=rf
+uv run tune.py model=rf tuning=random
+uv run tune.py model=catboost preprocessing=native
+
+Сабмит из рана или модели в mlflow:
+
+uv run submit.py cli.run_id=<RUN_ID>
+uv run submit.py cli.model_uri=models:/<name>/champion
+uv run submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
+
+После загрузки на Kaggle записать Public LB скор в ран:
+
+uv run record_lb.py cli.run_id=<RUN_ID> cli.score=0.78472 
+
+record_lb.py привязывает скор с кагла к логам рана в млфлоу: cli.run_id указывает ран, cli.score это скор на лидерборде. Пишет метрику lb_public и тег lb_source, источник задаётся через cli.source . 
