@@ -1,4 +1,4 @@
-Kaggle Titanic. Python 3.12 и uv. sklearn Pipeline, группы конфигов Hydra, MLflow.
+## Первый блин комом
 
 Установка: поставить зависимости и положить файлы соревнования в data/raw/train.csv и data/raw/test.csv (целевая колонка Survived, id колонка PassengerId):
 
