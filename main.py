@@ -19,6 +19,7 @@ from kaggle_titanic.tracking import (
     log_selected_features,
     log_submission,
     log_tags,
+    model_label,
     register_model,
 )
 from kaggle_titanic.training import train_model
@@ -44,8 +45,9 @@ def main(cfg: DictConfig) -> None:
 
     dataset = load_data(config=cfg, project_root=project_root)
 
-    print(f"\nmodel: {cfg.model.name}")
-    print(f"estimator config:\n{OmegaConf.to_yaml(cfg.model.estimator)}")
+    estimator_cfg = cfg.ensemble.get("estimator") or cfg.model.estimator
+    print(f"\nmodel: {model_label(cfg)}")
+    print(f"estimator config:\n{OmegaConf.to_yaml(estimator_cfg)}")
     print(f"feature set:\n{OmegaConf.to_yaml(cfg.feature_set)}")
     print(f"X_train shape: {dataset.x_train.shape}")
     print(f"y_train shape: {dataset.y_train.shape}")
@@ -75,9 +77,10 @@ def main(cfg: DictConfig) -> None:
     mlflow.set_experiment(cfg.mlflow.experiment_name)
 
     fingerprint = config_fingerprint(cfg)
+    label = model_label(cfg)
     run_name = (
         cfg.mlflow.get("run_name")
-        or f"{cfg.model.name}_{cfg.feature_set.name}_{fingerprint}"
+        or f"{label}_{cfg.feature_set.name}_{fingerprint}"
     )
 
     with mlflow.start_run(run_name=run_name):
@@ -99,10 +102,10 @@ def main(cfg: DictConfig) -> None:
         if cfg.mlflow.register_model:
             register_model(
                 model_uri=model_uri,
-                name=f"titanic-{cfg.model.name.lower()}",
+                name=f"titanic-{label.lower()}",
                 tags={"cv_accuracy_mean": str(result.metrics["cv_accuracy_mean"])},
                 description=(
-                    f"model={cfg.model.name} | feature_set={cfg.feature_set.name} | "
+                    f"model={label} | feature_set={cfg.feature_set.name} | "
                     f"seed={cfg.seed} | cv={cv_label(cfg)}"
                 ),
                 min_accuracy=cfg.mlflow.register_if_better_than,

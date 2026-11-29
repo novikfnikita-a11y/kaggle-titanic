@@ -1,6 +1,7 @@
 defaults:
   - features
   - model: logreg
+  - ensemble: none
   - feature_set: baseline
   - imputation: age_group_median
   - encoding: frequency

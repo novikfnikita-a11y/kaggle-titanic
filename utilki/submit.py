@@ -59,7 +59,7 @@ def _submission_filename(client: MlflowClient, run_id: str) -> str:
 
 
 @hydra.main(
-    config_path="conf",
+    config_path="../conf",
     config_name="config",
     version_base="1.3",
 )
@@ -102,7 +102,7 @@ def submit(cfg: DictConfig) -> None:
             else "data/submissions/submission.csv"
         )
 
-    project_root = Path(__file__).resolve().parent
+    project_root = Path(__file__).resolve().parent.parent
     dataset = load_data(config=cfg, project_root=project_root)
 
     print(f"loading model from {model_uri}")

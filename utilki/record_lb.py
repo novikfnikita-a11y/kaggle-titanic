@@ -5,7 +5,7 @@ from kaggle_titanic.tracking import connect
 
 
 @hydra.main(
-    config_path="conf",
+    config_path="../conf",
     config_name="config",
     version_base="1.3",
 )

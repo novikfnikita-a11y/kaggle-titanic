@@ -1,9 +1,13 @@
 Kaggle Titanic. Python 3.12 и uv. sklearn Pipeline, группы конфигов Hydra, MLflow.
 
-Установка: поставить зависимости, положить файлы соревнования в data/raw/train.csv и data/raw/test.csv (целевая колонка Survived, id колонка PassengerId), запустить MLflow UI, на который указывает conf/config.yaml (http://127.0.0.1:5000). Обучение пишет через него, поэтому UI должен работать заранее:
+Установка: поставить зависимости и положить файлы соревнования в data/raw/train.csv и data/raw/test.csv (целевая колонка Survived, id колонка PassengerId):
 
 uv sync
-uv run mlflow ui
+
+По умолчанию обучение идёт БЕЗ логирования в MLflow (в conf/config.yaml стоит mlflow.enabled: false), поэтому MLflow UI для запуска не нужен. Чтобы писать прогоны в MLflow, запусти сервер заранее (conf/config.yaml указывает на http://127.0.0.1:5000) и включи флаг:
+
+uv run mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///mlflow.db
+uv run main.py mlflow.enabled=true
 
 обучение с дефолтными параметрами = logreg, feature_set baseline, импутация age_group_median, кодирование frequency, препроцессинг onehot, StratifiedKFold на 5 фолдов. сохраняется ансамбль из моделей фолдов
 
@@ -30,6 +34,14 @@ cv.ensemble=false ---обучить 1 модель на всех фолдах . 
  
 preprocessing=native передаёт категориальные колонки в CatBoost и LightGBM как category.
 
+Ансамбли Voting/Stacking (группа конфигов ensemble, по умолчанию none):
+
+uv run main.py ensemble=voting
+uv run main.py ensemble=stacking
+uv run main.py ensemble=voting feature_set=best
+
+ensemble=voting|stacking собирает VotingClassifier/StackingClassifier поверх базовых моделей из conf/ensemble/<name>.yaml. Базовые модели задаются в ключе estimators как список пар [name, {_target_: ...}] и работают на общих предобработанных признаках. Дефолт ensemble=none = одиночная модель из model=. Имя рана и тег model берутся из ensemble.name (Voting/Stacking).
+
 нейросеть активация, оптимизатор, лосс и планировщик задаются как _target_  в конфиге:
 
 uv run main.py model=mlp feature_set=best
@@ -53,12 +65,12 @@ uv run tune.py model=catboost preprocessing=native
 
 Сабмит из рана или модели в mlflow:
 
-uv run submit.py cli.run_id=<RUN_ID>
-uv run submit.py cli.model_uri=models:/<name>/champion
-uv run submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
+uv run python utilki/submit.py cli.run_id=<RUN_ID>
+uv run python utilki/submit.py cli.model_uri=models:/<name>/champion
+uv run python utilki/submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
 
 После загрузки на Kaggle записать Public LB скор в ран:
 
-uv run record_lb.py cli.run_id=<RUN_ID> cli.score=0.78472 
+uv run python utilki/record_lb.py cli.run_id=<RUN_ID> cli.score=0.78472 
 
 record_lb.py привязывает скор с кагла к логам рана в млфлоу: cli.run_id указывает ран, cli.score это скор на лидерборде. Пишет метрику lb_public и тег lb_source, источник задаётся через cli.source . 
