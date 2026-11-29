@@ -29,9 +29,7 @@ def resolve_feature_columns(
     ordinal: dict[str, list] = {}
 
     for name in feature_set.use:
-        group = groups.get(name)
-        if group is None:
-            raise KeyError(f"Unknown feature group: {name!r}")
+        group = groups[name]
 
         numeric += [c for c in group.get("numeric", []) or [] if c not in exclude]
         categorical += [

@@ -8,7 +8,7 @@ defaults:
   - _self_
 
 mlflow:
-  enabled: true
+  enabled: false
   experiment_name: "titanic-baseline"
   tracking_uri: "http://127.0.0.1:5000"
   run_name: null
