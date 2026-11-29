@@ -110,6 +110,18 @@ def cv_label(cfg: DictConfig) -> str:
     return f"{name}_{n_splits}" if n_splits else name
 
 
+def model_label(cfg: DictConfig) -> str:
+    """Имя модели для тегов и имени рана: ансамбль или одиночная модель.
+
+    Аргументы:
+        cfg: конфиг Hydra.
+
+    Возвращает:
+        cfg.ensemble.name, если задан ансамбль, иначе cfg.model.name.
+    """
+    return str(cfg.ensemble.get("name") or cfg.model.name)
+
+
 def log_tags(cfg: DictConfig, config_hash: str | None = None) -> None:
     """Проставляет теги рана для фильтрации в UI.
 
@@ -118,7 +130,7 @@ def log_tags(cfg: DictConfig, config_hash: str | None = None) -> None:
         config_hash: хеш конфига из config_fingerprint (опционально).
     """
     tags = {
-        "model": str(cfg.model.name),
+        "model": model_label(cfg),
         "seed": str(cfg.seed),
         "cv": cv_label(cfg),
         "feature_set": str(cfg.feature_set.name),

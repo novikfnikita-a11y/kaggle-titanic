@@ -15,6 +15,7 @@ from kaggle_titanic.tracking import (
     log_config,
     log_params,
     log_tags,
+    model_label,
 )
 
 warnings.filterwarnings("ignore", message=".*register_new_resolver.*")
@@ -79,7 +80,7 @@ def tune(cfg: DictConfig) -> None:
 
     fingerprint = config_fingerprint(cfg, ignore_tuning=False)
     run_name = cfg.mlflow.get("run_name") or (
-        f"tune_{cfg.model.name}_{cfg.feature_set.name}_{fingerprint}"
+        f"tune_{model_label(cfg)}_{cfg.feature_set.name}_{fingerprint}"
     )
 
     with mlflow.start_run(run_name=run_name):
