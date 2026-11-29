@@ -24,20 +24,7 @@ COMMON_TITLES = ("Mr", "Mrs", "Miss", "Master")
 
 
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Строит производные признаки пассажира (без статистик по датасету).
-
-    Работает построчно, поэтому вызывается до sklearn-pipeline и одинаково
-    для train и test.
-
-    Аргументы:
-        df: сырые признаки одной выборки — DataFrame со всеми колонками
-            соревнования (без Survived и PassengerId).
-
-    Возвращает:
-        Копию df с новыми числовыми/категориальными колонками (Age_missing,
-        HasCabin, Fare_log, FamilySize, IsAlone, Surname, Deck, Title,
-        TicketPrefix, FarePerPerson, AgeBin, FareBin, SexPclass).
-    """
+    """Построчно и без статистик по датасету — одинаково для train и test."""
     df = df.copy()
 
     df["Age_missing"] = df.Age.isna().astype(int)
