@@ -10,6 +10,14 @@ from kaggle_titanic.tracking import connect
     version_base="1.3",
 )
 def record_lb(cfg: DictConfig) -> None:
+    """Записывает скор с Kaggle-лидерборда в ран MLflow.
+
+    Пишет метрику lb_<source> и тег lb_source в указанный ран.
+
+    Аргументы:
+        cfg: конфиг Hydra; cli.run_id — ран, cli.score — скор,
+            cli.source — имя метрики (public/private).
+    """
 
     client = connect(cfg)
 
