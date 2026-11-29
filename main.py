@@ -34,13 +34,6 @@ warnings.filterwarnings("ignore", message=".*Implicit conversion from Version to
     version_base="1.3",
 )
 def main(cfg: DictConfig) -> None:
-    """Обучает модель по конфигу Hydra и (опционально) логирует прогон в MLflow.
-
-    Аргументы:
-        cfg: полный конфиг Hydra (data, model, feature_set, imputation,
-            encoding, preprocessing, cv, mlflow).
-    """
-
     project_root = Path(__file__).resolve().parent
 
     dataset = load_data(config=cfg, project_root=project_root)

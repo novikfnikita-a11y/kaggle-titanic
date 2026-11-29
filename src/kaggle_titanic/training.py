@@ -13,64 +13,29 @@ from .data import DatasetBundle
 
 
 class FoldEnsemble(BaseEstimator, ClassifierMixin):
-    """Ансамбль классификаторов, обученных на разных CV-фолдах.
-
-    Усредняет вероятности классов по фолд-моделям.
-
-    Аргументы конструктора:
-        estimators: список обученных классификаторов (по одному на фолд).
-    """
+    """Усредняет вероятности классов моделей, обученных на разных CV-фолдах."""
 
     def __init__(self, estimators: Sequence[Any] = ()):
         self.estimators = estimators
 
     def fit(self, X=None, y=None) -> "FoldEnsemble":
-        """Ничего не обучает (модели уже обучены на фолдах).
-
-        Аргументы:
-            X: не используется.
-            y: не используется.
-
-        Возвращает:
-            self.
-        """
+        """Модели уже обучены на фолдах; ничего не делает."""
         return self
 
     def predict_proba(self, X) -> np.ndarray:
-        """Усредняет вероятности классов по всем фолд-моделям.
-
-        Аргументы:
-            X: признаки (raw DataFrame).
-
-        Возвращает:
-            ndarray формы (n_samples, 2): усреднённые вероятности классов.
-        """
         return np.mean(
             [estimator.predict_proba(X) for estimator in self.estimators],
             axis=0,
         )
 
     def predict(self, X) -> np.ndarray:
-        """Относит объект к классу 1 при вероятности >= 0.5.
-
-        Аргументы:
-            X: признаки (raw DataFrame).
-
-        Возвращает:
-            ndarray целочисленных меток (0/1).
-        """
+        """Класс 1 при вероятности >= 0.5."""
         return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
 
 
 @dataclass
 class TrainingResult:
-    """Результат обучения и CV.
-
-    metrics: cv_accuracy_mean / cv_accuracy_std по фолдам.
-    fold_metrics: DataFrame с accuracy каждого фолда.
-    test_predictions: DataFrame [PassengerId, Survived] с метками 0/1.
-    model: финальная модель (FoldEnsemble или одиночный Pipeline).
-    """
+    """metrics — cv_accuracy_mean/std; test_predictions — [PassengerId, Survived]."""
 
     metrics: dict[str, float]
     fold_metrics: pd.DataFrame
@@ -85,19 +50,7 @@ def _build_model(
     X: pd.DataFrame,
     y: pd.Series,
 ) -> Any:
-    """Собирает финальную модель: ансамбль фолдов или один fit на всём train.
-
-    Аргументы:
-        ensemble: True — вернуть FoldEnsemble из fold_estimators; False —
-            обучить копию pipeline на всех данных.
-        pipeline: шаблон pipeline (для режима без ансамбля).
-        fold_estimators: обученные на фолдах pipelines (для ансамбля).
-        X: признаки обучающей выборки.
-        y: целевой класс обучающей выборки.
-
-    Возвращает:
-        FoldEnsemble или обученный Pipeline.
-    """
+    """ensemble=True -> FoldEnsemble из фолд-моделей, иначе clone(pipeline).fit."""
     if ensemble:
         return FoldEnsemble(estimators=fold_estimators)
     return clone(pipeline).fit(X, y)
@@ -109,18 +62,7 @@ def train_model(
     cv_config: DictConfig,
     id_column: str = "PassengerId",
 ) -> TrainingResult:
-    """Кросс-валидирует pipeline и строит финальную модель + сабмит-предсказания.
-
-    Аргументы:
-        pipeline: собранный sklearn Pipeline с классификатором.
-        dataset: DatasetBundle с признаками train/test и целевым классом train.
-        cv_config: конфиг cv (splitter и ensemble).
-        id_column: имя id-колонки теста в сабмите.
-
-    Возвращает:
-        TrainingResult: метрики CV, пер-фолд метрики, тестовые предсказания
-        [PassengerId, Survived] и финальную модель.
-    """
+    """CV по accuracy + финальная модель и сабмит-предсказания (TrainingResult)."""
     X = dataset.x_train
     y = dataset.y_train
     X_test = dataset.x_test

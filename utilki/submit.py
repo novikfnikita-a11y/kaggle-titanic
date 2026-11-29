@@ -13,15 +13,7 @@ from kaggle_titanic.tracking import connect
 
 
 def _resolve_model_uri(raw_uri: str, client: MlflowClient) -> str:
-    """Превращает models:/<name>/<alias> в models:/<name>/<version>.
-
-    Аргументы:
-        raw_uri: URI модели (runs:/.../model или models:/name/alias|version).
-        client: MLflow-клиент для поиска версии по алиасу.
-
-    Возвращает:
-        URI с числовой версией или исходный URI, если это не models:/name/alias.
-    """
+    """models:/<name>/<alias> -> models:/<name>/<version>."""
     m = re.match(r"^models:/([^/]+)/(.+)$", raw_uri)
     if not m:
         return raw_uri
@@ -41,15 +33,7 @@ def _resolve_model_uri(raw_uri: str, client: MlflowClient) -> str:
 
 
 def _submission_filename(client: MlflowClient, run_id: str) -> str:
-    """Строит имя файла сабмита из тегов и метрик рана.
-
-    Аргументы:
-        client: MLflow-клиент.
-        run_id: id рана, из которого берутся model/feature_set/cv_accuracy_mean.
-
-    Возвращает:
-        Имя вида <model>_<feature_set>_cv<CV>_<run_id[:8]>.csv.
-    """
+    """Имя вида <model>_<feature_set>_cv<CV>_<run_id[:8]>.csv."""
     run = client.get_run(run_id)
     model = run.data.tags.get("model", "model")
     feature_set = run.data.tags.get("feature_set", "features")
@@ -64,16 +48,6 @@ def _submission_filename(client: MlflowClient, run_id: str) -> str:
     version_base="1.3",
 )
 def submit(cfg: DictConfig) -> None:
-    """Строит Kaggle-сабмит из модели, сохранённой в MLflow.
-
-    Загружает модель по runs:/<run_id>/model или models:/<name>/<alias|version>
-    и сохраняет DataFrame [PassengerId, Survived] с метками 0/1.
-
-    Аргументы:
-        cfg: конфиг Hydra; cli.run_id или cli.model_uri задают модель,
-            cli.output_path — путь сохранения (по умолчанию data/submissions/).
-    """
-
     client = connect(cfg)
 
     model_uri = cfg.cli.get("model_uri")

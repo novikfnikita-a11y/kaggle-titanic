@@ -22,18 +22,8 @@ def resolve_feature_columns(
     groups: DictConfig,
     feature_set: DictConfig,
 ) -> tuple[list[str], list[str], dict[str, list]]:
-    """Разворачивает группы признаков в плоские списки колонок.
-
-    Аргументы:
-        groups: конфиг groups (имя группы -> ключи numeric/categorical/
-            ordinal), единый источник описания признаков.
-        feature_set: конфиг набора (use — список имён групп, exclude —
-            колонки-исключения).
-
-    Возвращает:
-        (numeric, categorical, ordinal): два списка имён колонок и словарь
-        ordinal колонка -> упорядоченный список уровней.
-    """
+    """Возвращает (numeric, categorical, ordinal); exclude выбрасывает колонки,
+    ordinal — dict колонка -> упорядоченные уровни."""
     exclude = set(feature_set.get("exclude", []) or [])
 
     numeric: list[str] = []
@@ -58,15 +48,6 @@ def categorical_columns(
     categorical: list[str],
     ordinal: dict[str, list],
 ) -> list[str]:
-    """Объединяет категориальные и ordinal-колонки в один список имён.
-
-    Аргументы:
-        categorical: список номинальных категориальных колонок.
-        ordinal: словарь ordinal колонка -> уровни.
-
-    Возвращает:
-        Список имён: сначала categorical, затем ключи ordinal.
-    """
     return list(categorical) + list(ordinal)
 
 
@@ -80,25 +61,11 @@ def build_pipeline(
     scale: bool = True,
     native_categorical: bool = False,
 ) -> Pipeline:
-    """Собирает sklearn Pipeline: features -> encode -> impute -> prep -> clf.
+    """Порядок шагов: features -> encode -> impute -> prep -> clf.
 
-    Все выучиваемые преобразования (импутация, кодирование, масштаб, one-hot)
-    стоят внутри Pipeline, поэтому на CV фитятся только на train-фолде.
-
-    Аргументы:
-        numeric: имена числовых колонок.
-        categorical: имена номинальных категориальных колонок.
-        ordinal: ordinal колонки -> уровни (для OrdinalEncoder).
-        estimator: финальный классификатор или None (тогда pipeline без clf).
-        imputer: пользовательский импутер (например GroupMedianImputer) или None.
-        encoders: список трансформеров, добавляющих колонки (частоты).
-        scale: масштабировать ли числовые и ordinal-колонки.
-        native_categorical: если True, категориальные передаются бустингу
-            как dtype "category" без one-hot (см. SelectColumns).
-
-    Возвращает:
-        sklearn Pipeline, принимающий raw-DataFrame и выдающий предсказания
-        (при заданном estimator).
+    Выучиваемые шаги стоят внутри Pipeline, поэтому на CV фитятся только на
+    train-фолде. native_categorical=True отдаёт категориальные как dtype
+    "category" без one-hot.
     """
     ordinal = ordinal or {}
 
@@ -170,20 +137,8 @@ def build_base_pipeline(
     spec: DictConfig,
     groups: DictConfig,
 ) -> tuple[Pipeline, list[str]]:
-    """Собирает полный pipeline одной базовой модели ансамбля.
-
-    У каждой базовой модели свои признаки и препроцессинг: spec задаёт
-    estimator, feature_set (use/exclude/scale), imputer, encoders,
-    native_categorical и, опционально, cat_feature_arg.
-
-    Аргументы:
-        spec: конфиг базовой модели (estimator, feature_set, imputer,
-            encoders, native_categorical, cat_feature_arg).
-        groups: общий конфиг groups (источник описания признаков).
-
-    Возвращает:
-        (pipeline, columns): pipeline от raw-строк до предсказания и список
-        колонок на входе estimator'а.
+    """Полный pipeline одной базовой модели (свои признаки/препроцессинг).
+    spec.cat_feature_arg включает native-режим. Возвращает (pipeline, columns).
     """
     numeric, categorical, ordinal = resolve_feature_columns(
         groups, spec.feature_set
@@ -218,21 +173,8 @@ def build_ensemble(
     ensemble_cfg: DictConfig,
     groups: DictConfig,
 ) -> tuple[Any, list[str]]:
-    """Собирает Voting/Stacking ансамбль из базовых моделей.
-
-    Каждая базовая модель — полный pipeline (features -> ... -> prep -> clf)
-    со своими признаками и препроцессингом. Контейнер задаётся через
-    ensemble_cfg._target_ (sklearn.ensemble.*), базовые модели — в
-    ensemble_cfg.estimators как словарь name -> spec.
-
-    Аргументы:
-        ensemble_cfg: конфиг контейнера (_target_, estimators) и его параметры
-            (voting, weights, final_estimator, cv, passthrough, n_jobs).
-        groups: общий конфиг groups.
-
-    Возвращает:
-        (estimator, columns): инстанцированный ансамбль и объединённый список
-        колонок базовых моделей.
+    """Контейнер задаётся ensemble_cfg._target_, базовые модели — словарь
+    estimators (name -> spec). Возвращает (estimator, columns).
     """
     base: list[tuple[str, Pipeline]] = []
     columns: list[str] = []
@@ -252,20 +194,8 @@ def build_ensemble(
 
 
 def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
-    """Инстанцирует pipeline и финальный estimator из конфига Hydra.
-
-    Если задан cfg.ensemble.estimator (Voting/Stacking) — собирается ансамбль,
-    где каждая базовая модель имеет свои признаки и препроцессинг. Иначе
-    собирается одиночная модель из cfg.model.estimator на общем препроцессинге.
-
-    Аргументы:
-        cfg: полный конфиг (ensemble.estimator либо model.estimator,
-            imputation.imputer, encoding.encoders, groups, feature_set,
-            preprocessing).
-
-    Возвращает:
-        (pipeline, columns): собранный Pipeline и список имён колонок,
-        скормленных финальному estimator'у (для логирования).
+    """cfg.ensemble.estimator задан -> ансамбль, иначе одиночная модель.
+    Возвращает (pipeline, columns).
     """
     ensemble_cfg = cfg.ensemble.get("estimator")
     if ensemble_cfg is not None:
