@@ -13,6 +13,26 @@ from torch.utils.data import DataLoader, TensorDataset
 
 
 class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
+    """Полносвязная сеть для бинарной/многоклассовой классификации в стиле sklearn.
+
+    Бинарный режим (BCEWithLogitsLoss) даёт 1 логит, многоклассовый — по
+    логиту на класс. Компоненты задаются через конфиг как _target_.
+
+    Аргументы конструктора:
+        hidden_sizes: размеры скрытых слоёв (число нейронов по слоям).
+        activation: _target_ функции активации (torch.nn.*).
+        batchnorm: добавить ли BatchNorm1d после каждого скрытого слоя.
+        dropout: вероятность dropout (0 — выключен).
+        optimizer: _target_ оптимизатора (torch.optim.*).
+        loss: _target_ функции потерь (BCEWithLogitsLoss или CrossEntropyLoss).
+        scheduler: _target_ lr-планировщика или None.
+        scheduler_interval: шаг планировщика — "epoch" или "step".
+        epochs: число эпох обучения.
+        batch_size: размер батча.
+        random_state: seed для torch/numpy и генератора DataLoader.
+        device: устройство вычислений ("cpu" или "cuda").
+    """
+
     def __init__(
         self,
         hidden_sizes: Sequence[int] = (64, 32),
@@ -42,6 +62,16 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         self.device = device
 
     def _build_network(self, n_features: int, n_outputs: int) -> nn.Module:
+        """Собирает Sequential: вход -> скрытые слои -> n_outputs логитов.
+
+        Аргументы:
+            n_features: число входных признаков.
+            n_outputs: число выходных логитов (1 для бинарной, 2 для бинарной
+                cross-entropy, K для многоклассовой).
+
+        Возвращает:
+            nn.Module, отображающий (n_features) -> (n_outputs,).
+        """
         layers: list[nn.Module] = []
         prev = n_features
         for size in self.hidden_sizes:
@@ -57,11 +87,28 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
 
     @staticmethod
     def _to_dense(X) -> np.ndarray:
+        """Приводит вход к плотному float32 ndarray.
+
+        Аргументы:
+            X: разреженная матрица или array-подобное.
+
+        Возвращает:
+            Плотный np.ndarray[float32].
+        """
         if issparse(X):
             X = X.toarray()
         return np.asarray(X, dtype=np.float32)
 
     def fit(self, X, y) -> "TorchMLPClassifier":
+        """Обучает сеть на признаках X и метках y.
+
+        Аргументы:
+            X: признаки (разреженные или плотные), строк — объектов.
+            y: метки классов (0/1 или 0..K-1), той же длины.
+
+        Возвращает:
+            self с обученными атрибутами net_, binary_ и n_features_in_.
+        """
         torch.manual_seed(self.random_state)
         np.random.seed(self.random_state)
 
@@ -121,6 +168,14 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         return self
 
     def predict_proba(self, X) -> np.ndarray:
+        """Считает вероятности классов в режиме eval.
+
+        Аргументы:
+            X: признаки (разреженные или плотные), строк — объектов.
+
+        Возвращает:
+            ndarray формы (n_samples, 2): [P(class 0), P(class 1)].
+        """
         check_is_fitted(self, "net_")
         X = self._to_dense(X)
 
@@ -137,4 +192,12 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         return np.column_stack([1 - positive, positive])
 
     def predict(self, X) -> np.ndarray:
+        """Возвращает метки классов при пороге вероятности 0.5.
+
+        Аргументы:
+            X: признаки (разреженные или плотные), строк — объектов.
+
+        Возвращает:
+            ndarray целочисленных меток (0/1).
+        """
         return self.classes_[(self.predict_proba(X)[:, 1] >= 0.5).astype(int)]

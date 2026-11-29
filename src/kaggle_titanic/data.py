@@ -7,6 +7,14 @@ from omegaconf import DictConfig
 
 @dataclass(frozen=True)
 class DatasetBundle:
+    """Данные, которые pipeline получает на вход обучения и предсказания.
+
+    x_train: признаки train (все колонки train.csv кроме target и id).
+    y_train: целевой класс Survived (0/1) обучающей выборки.
+    x_test: признаки test.csv в том же порядке колонок, что и x_train.
+    test_ids: колонка PassengerId теста для формирования сабмита.
+    """
+
     x_train: pd.DataFrame
     y_train: pd.Series
     x_test: pd.DataFrame
@@ -14,6 +22,16 @@ class DatasetBundle:
 
 
 def load_data(config: DictConfig, project_root: str | Path) -> DatasetBundle:
+    """Читает train/test и разделяет их на признаки, target и id.
+
+    Аргументы:
+        config: конфиг Hydra с секцией data (train_path, test_path, target,
+            id_column).
+        project_root: корень проекта, относительно которого лежат пути к файлам.
+
+    Возвращает:
+        DatasetBundle с признаками train/test, целевым классом и id теста.
+    """
     root = Path(project_root).expanduser().resolve()
     data_config = config.data
     target_column = str(data_config.target)

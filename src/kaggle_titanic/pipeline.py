@@ -22,6 +22,18 @@ def resolve_feature_columns(
     groups: DictConfig,
     feature_set: DictConfig,
 ) -> tuple[list[str], list[str], dict[str, list]]:
+    """Разворачивает группы признаков в плоские списки колонок.
+
+    Аргументы:
+        groups: конфиг groups (имя группы -> ключи numeric/categorical/
+            ordinal), единый источник описания признаков.
+        feature_set: конфиг набора (use — список имён групп, exclude —
+            колонки-исключения).
+
+    Возвращает:
+        (numeric, categorical, ordinal): два списка имён колонок и словарь
+        ordinal колонка -> упорядоченный список уровней.
+    """
     exclude = set(feature_set.get("exclude", []) or [])
 
     numeric: list[str] = []
@@ -46,6 +58,15 @@ def categorical_columns(
     categorical: list[str],
     ordinal: dict[str, list],
 ) -> list[str]:
+    """Объединяет категориальные и ordinal-колонки в один список имён.
+
+    Аргументы:
+        categorical: список номинальных категориальных колонок.
+        ordinal: словарь ordinal колонка -> уровни.
+
+    Возвращает:
+        Список имён: сначала categorical, затем ключи ordinal.
+    """
     return list(categorical) + list(ordinal)
 
 
@@ -59,6 +80,26 @@ def build_pipeline(
     scale: bool = True,
     native_categorical: bool = False,
 ) -> Pipeline:
+    """Собирает sklearn Pipeline: features -> encode -> impute -> prep -> clf.
+
+    Все выучиваемые преобразования (импутация, кодирование, масштаб, one-hot)
+    стоят внутри Pipeline, поэтому на CV фитятся только на train-фолде.
+
+    Аргументы:
+        numeric: имена числовых колонок.
+        categorical: имена номинальных категориальных колонок.
+        ordinal: ordinal колонки -> уровни (для OrdinalEncoder).
+        estimator: финальный классификатор или None (тогда pipeline без clf).
+        imputer: пользовательский импутер (например GroupMedianImputer) или None.
+        encoders: список трансформеров, добавляющих колонки (частоты).
+        scale: масштабировать ли числовые и ordinal-колонки.
+        native_categorical: если True, категориальные передаются бустингу
+            как dtype "category" без one-hot (см. SelectColumns).
+
+    Возвращает:
+        sklearn Pipeline, принимающий raw-DataFrame и выдающий предсказания
+        (при заданном estimator).
+    """
     ordinal = ordinal or {}
 
     steps: list[tuple[str, Any]] = [("features", FunctionTransformer(add_features))]
@@ -126,6 +167,16 @@ def build_pipeline(
 
 
 def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
+    """Инстанцирует pipeline и финальный estimator из конфига Hydra.
+
+    Аргументы:
+        cfg: полный конфиг (model.estimator, imputation.imputer,
+            encoding.encoders, groups, feature_set, preprocessing).
+
+    Возвращает:
+        (pipeline, columns): собранный Pipeline (с clf) и итоговый список
+        имён колонок, скормленных estimator'у (для логирования).
+    """
     estimator = instantiate(cfg.model.estimator)
 
     imputer_cfg = cfg.imputation.get("imputer")

@@ -22,6 +22,11 @@ warnings.filterwarnings("ignore", message=".*Implicit conversion from Version to
 
 
 def report(searcher) -> None:
+    """Печатает лучшие параметры и лучший CV accuracy поиска.
+
+    Аргументы:
+        searcher: обученный GridSearchCV/RandomizedSearchCV.
+    """
     print("\nbest params:")
     for key, value in searcher.best_params_.items():
         print(f"  {key}: {value}")
@@ -34,6 +39,14 @@ def report(searcher) -> None:
     version_base="1.3",
 )
 def tune(cfg: DictConfig) -> None:
+    """Подбирает гиперпараметры модели и (опционально) логирует ран в MLflow.
+
+    Сетка берётся из cfg.model.search, метод поиска — из cfg.tuning.searcher.
+
+    Аргументы:
+        cfg: конфиг Hydra (data, model, groups, feature_set, imputation,
+            encoding, preprocessing, cv, tuning, mlflow).
+    """
 
     project_root = Path(__file__).resolve().parent
     dataset = load_data(config=cfg, project_root=project_root)
