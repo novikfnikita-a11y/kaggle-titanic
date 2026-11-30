@@ -10,7 +10,6 @@ from kaggle_titanic.pipeline import build_from_config
 from kaggle_titanic.tracking import (
     config_fingerprint,
     connect,
-    cv_label,
     log_config,
     log_fold_metrics,
     log_metrics,
@@ -20,7 +19,6 @@ from kaggle_titanic.tracking import (
     log_submission,
     log_tags,
     model_label,
-    register_model,
 )
 from kaggle_titanic.training import train_model
 
@@ -100,22 +98,10 @@ def main(cfg: DictConfig) -> None:
         log_fold_metrics(result.fold_metrics)
         log_submission(result.test_predictions)
 
-        model_uri = log_model(
+        log_model(
             result.model,
             X_train_sample=dataset.x_train.head(5),
         )
-
-        if cfg.mlflow.register_model:
-            register_model(
-                model_uri=model_uri,
-                name=f"titanic-{label.lower()}",
-                tags={"cv_accuracy_mean": str(result.metrics["cv_accuracy_mean"])},
-                description=(
-                    f"model={label} | feature_set={cfg.feature_set.name} | "
-                    f"seed={cfg.seed} | cv={cv_label(cfg)}"
-                ),
-                min_accuracy=cfg.mlflow.register_if_better_than,
-            )
 
 
 if __name__ == "__main__":

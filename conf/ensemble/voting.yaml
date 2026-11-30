@@ -10,14 +10,13 @@ estimator:
         max_iter: 1000
         random_state: ${seed}
       feature_set:
-        use: [base, family, cabin, ticket, identity]
+        use: [base, family, cabin, ticket, identity, interactions]
         exclude: []
         scale: true
       imputer:
         _target_: kaggle_titanic.transformers.GroupMedianImputer
         column: Age
         group_by: [Title, Pclass]
-      encoders: []
       native_categorical: false
     rf:
       estimator:
@@ -35,16 +34,6 @@ estimator:
         _target_: kaggle_titanic.transformers.GroupMedianImputer
         column: Age
         group_by: [Title, Pclass]
-      encoders:
-        - _target_: kaggle_titanic.transformers.FrequencyEncoder
-          column: Ticket
-          output_column: TicketFreq
-        - _target_: kaggle_titanic.transformers.FrequencyEncoder
-          column: Cabin
-          output_column: CabinFreq
-        - _target_: kaggle_titanic.transformers.FrequencyEncoder
-          column: Surname
-          output_column: SurnameFreq
       native_categorical: false
     gbm:
       estimator:
@@ -62,7 +51,6 @@ estimator:
         _target_: kaggle_titanic.transformers.GroupMedianImputer
         column: Age
         group_by: [Title, Pclass]
-      encoders: []
       native_categorical: false
   voting: soft
   weights: null

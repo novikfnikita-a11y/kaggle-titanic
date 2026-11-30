@@ -1,5 +1,7 @@
 name: LightGBM
 
+supports_native_categorical: true
+
 estimator:
   _target_: lightgbm.LGBMClassifier
   n_estimators: 500

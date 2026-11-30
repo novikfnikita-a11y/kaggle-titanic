@@ -12,14 +12,14 @@ uv sync
 
 По умолчанию обучение идёт БЕЗ логирования в MLflow (в conf/config.yaml стоит mlflow.enabled: False )
 
-обучение с дефолтными параметрами = logreg, feature_set baseline, импутация age_group_median, кодирование frequency, препроцессинг onehot, StratifiedKFold на 5 фолдов. сохраняется ансамбль из моделей фолдов
+обучение с дефолтными параметрами = logreg, feature_set baseline, импутация age_group_median, препроцессинг onehot, StratifiedKFold на 5 фолдов. сохраняется ансамбль из моделей фолдов
 
 
 
 uv run main.py
 uv run main.py model=rf feature_set=best
 uv run main.py feature_set.use=[base,family,cabin]
-uv run main.py imputation=none encoding=none
+uv run main.py imputation=none
 
 С флагом save_submission=true main.py сохраняет сабмит в data/submissions/<Model>_<feature_set>_<config_hash>.csv (работает без MLflow):
 
@@ -30,7 +30,8 @@ uv run main.py model=rf feature_set=best save_submission=true
 uv run main.py mlflow.enabled=false
 uv run main.py cv.ensemble=false
 uv run main.py 'cv.splitter._target_=sklearn.model_selection.KFold'
-uv run main.py model=catboost preprocessing=native
+uv run main.py model=lgbm preprocessing=native
+uv run main.py model=logreg feature_set=linear
 
 mlflow.enabled=false обучает без логирования в mlvlow 
 
@@ -39,14 +40,16 @@ cv.ensemble=false - обучить 1 модель на всех фолдах . t
 
 через cv.splitter можно указать какой сплитер нужен как _target_. 
  
-preprocessing=native передаёт категориальные колонки в CatBoost и LightGBM как category.
+preprocessing=native передаёт категориальные колонки как dtype category (LightGBM; CatBoost и так всегда native). Для моделей, не умеющих category (logreg, rf, mlp), native запрещён — будет ошибка.
+
+частотные признаки (TicketFreq/CabinFreq/SurnameFreq) принадлежат группе frequency: выбор feature_set=best сам включает нужные FrequencyEncoder, отдельного переключателя encoding нет. feature_set=linear = best + interactions (SexPclass, помогает линейным моделям).
 
 Ансамбли Voting/Stacking (группа конфигов ensemble, по умолчанию none):
 
 uv run main.py ensemble=voting
 uv run main.py ensemble=stacking
 
-ensemble=voting|stacking собирает VotingClassifier/StackingClassifier (conf/ensemble/<name>.yaml) из базовых моделей, заданных словарём estimators (name -> spec). У каждой базовой модели СВОИ признаки и препроцессинг: estimator, feature_set (use/exclude/scale), imputer, encoders, native_categorical, cat_feature_arg — то есть каждая модель это отдельный pipeline (features -> ... -> prep -> clf). Дефолт ensemble=none = одиночная модель из model= на общем препроцессинге. Имя рана и тег model берутся из ensemble.name (Voting/Stacking).
+ensemble=voting|stacking собирает VotingClassifier/StackingClassifier (conf/ensemble/<name>.yaml) из базовых моделей, заданных словарём estimators (name -> spec). У каждой базовой модели СВОИ признаки и препроцессинг: estimator, feature_set (use/exclude/scale), imputer, native_categorical, cat_feature_arg — то есть каждая модель это отдельный pipeline (features -> ... -> prep -> clf). Дефолт ensemble=none = одиночная модель из model= на общем препроцессинге. Имя рана и тег model берутся из ensemble.name (Voting/Stacking).
 
 Менять фичи/препроцессинг базовой модели (в conf/ensemble/*.yaml или через CLI по имени модели):
 
@@ -62,7 +65,6 @@ estimators:
     estimator: {_target_: sklearn.linear_model.LogisticRegression, C: 1.0}
     feature_set: {use: [base, family, cabin, ticket, identity], exclude: [], scale: true}
     imputer: null
-    encoders: []
     native_categorical: false
 
 нейросеть активация, оптимизатор, лосс и планировщик задаются как _target_  в конфиге:
@@ -83,12 +85,12 @@ estimator это kaggle_titanic.torch_models.TorchMLPClassifier, дефолты 
 
 uv run tune.py model=rf
 uv run tune.py model=rf tuning=random
-uv run tune.py model=catboost preprocessing=native
+uv run tune.py model=catboost
 
 Сабмит из рана или модели в mlflow:
 
 uv run python utilki/submit.py cli.run_id=<RUN_ID>
-uv run python utilki/submit.py cli.model_uri=models:/<name>/champion
+uv run python utilki/submit.py cli.model_uri=models:/<name>/<version>
 uv run python utilki/submit.py cli.run_id=<RUN_ID> cli.output_path=my_sub.csv
 
 Сабмит можно получить и без MLflow — прямо при обучении, флагом save_submission=true (файл кладётся в data/submissions/):

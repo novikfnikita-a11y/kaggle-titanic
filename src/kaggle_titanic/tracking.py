@@ -126,38 +126,3 @@ def log_model(model: Any, X_train_sample: pd.DataFrame | None = None) -> str:
         serialization_format="cloudpickle",
     )
     return f"runs:/{mlflow.active_run().info.run_id}/model"
-
-
-def register_model(
-    model_uri: str,
-    name: str,
-    tags: dict | None = None,
-    description: str | None = None,
-    min_accuracy: float | None = None,
-) -> None:
-    """Ставит алиас champion; пропускает регистрацию, если accuracy < min_accuracy."""
-    current_acc = (
-        float(tags["cv_accuracy_mean"])
-        if tags and "cv_accuracy_mean" in tags
-        else None
-    )
-
-    if (
-        min_accuracy is not None
-        and current_acc is not None
-        and current_acc < min_accuracy
-    ):
-        print(
-            f"  accuracy {current_acc:.4f} < min_accuracy {min_accuracy:.4f},"
-            " skipping"
-        )
-        return
-
-    result = mlflow.register_model(model_uri=model_uri, name=name, tags=tags)
-
-    client = MlflowClient()
-    if description:
-        client.update_registered_model(name=name, description=description)
-
-    client.set_registered_model_alias(name, "champion", result.version)
-    print(f"  alias 'champion' -> version {result.version}")
