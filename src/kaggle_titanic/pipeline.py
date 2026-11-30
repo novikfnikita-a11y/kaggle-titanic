@@ -21,14 +21,16 @@ from .transformers import SelectColumns
 def resolve_feature_columns(
     groups: DictConfig,
     feature_set: DictConfig,
-) -> tuple[list[str], list[str], dict[str, list]]:
-    """Возвращает (numeric, categorical, ordinal); exclude выбрасывает колонки,
-    ordinal — dict колонка -> упорядоченные уровни."""
+) -> tuple[list[str], list[str], dict[str, list], list]:
+    """Возвращает (numeric, categorical, ordinal, encoders); exclude выбрасывает
+    колонки, ordinal — dict колонка -> упорядоченные уровни, encoders — энкодеры
+    выбранных групп, чьи выходные колонки реально вошли в numeric."""
     exclude = set(feature_set.get("exclude", []) or [])
 
     numeric: list[str] = []
     categorical: list[str] = []
     ordinal: dict[str, list] = {}
+    encoders: list = []
 
     for name in feature_set.use:
         group = groups[name]
@@ -40,8 +42,17 @@ def resolve_feature_columns(
         for column, categories in (group.get("ordinal", {}) or {}).items():
             if column not in exclude:
                 ordinal[column] = list(categories)
+        encoders += list(group.get("encoders", []) or [])
 
-    return numeric, categorical, ordinal
+    selected = set(numeric)
+    encoders = [
+        encoder
+        for encoder in encoders
+        if (encoder.get("output_column") or f"{encoder.get('column')}_freq")
+        in selected
+    ]
+
+    return numeric, categorical, ordinal, encoders
 
 
 def categorical_columns(
@@ -140,7 +151,7 @@ def build_base_pipeline(
     """Полный pipeline одной базовой модели (свои признаки/препроцессинг).
     spec.cat_feature_arg включает native-режим. Возвращает (pipeline, columns).
     """
-    numeric, categorical, ordinal = resolve_feature_columns(
+    numeric, categorical, ordinal, group_encoders = resolve_feature_columns(
         groups, spec.feature_set
     )
     cat_columns = categorical_columns(categorical, ordinal)
@@ -150,11 +161,21 @@ def build_base_pipeline(
     cat_arg = spec.get("cat_feature_arg")
     if cat_arg:
         estimator.set_params(**{cat_arg: tuple(cat_columns)})
-        native_categorical = True
+
+    supports_native = bool(cat_arg) or bool(
+        spec.get("supports_native_categorical", False)
+    )
+    if native_categorical and not supports_native:
+        raise ValueError(
+            f"preprocessing=native требует эстиматор, принимающий dtype "
+            f"'category' (получен {type(estimator).__name__}); "
+            f"используй preprocessing=onehot"
+        )
+    native_categorical = native_categorical or bool(cat_arg)
 
     imputer_cfg = spec.get("imputer")
     imputer = instantiate(imputer_cfg) if imputer_cfg else None
-    encoders = [instantiate(encoder) for encoder in spec.get("encoders", [])]
+    encoders = [instantiate(encoder) for encoder in group_encoders]
 
     pipeline = build_pipeline(
         numeric=numeric,
@@ -206,9 +227,11 @@ def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
         "seed": cfg.seed,
         "estimator": cfg.model.estimator,
         "cat_feature_arg": cfg.model.get("cat_feature_arg"),
+        "supports_native_categorical": cfg.model.get(
+            "supports_native_categorical", False
+        ),
         "feature_set": cfg.feature_set,
         "imputer": cfg.imputation.get("imputer"),
-        "encoders": cfg.encoding.encoders,
         "native_categorical": cfg.preprocessing.get("native_categorical", False),
     })
     return build_base_pipeline(spec, cfg.groups)
