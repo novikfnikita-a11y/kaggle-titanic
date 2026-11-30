@@ -202,31 +202,13 @@ def build_from_config(cfg: DictConfig) -> tuple[Pipeline, list[str]]:
         estimator, columns = build_ensemble(ensemble_cfg, cfg.groups)
         return Pipeline(steps=[("clf", estimator)]), columns
 
-    imputer_cfg = cfg.imputation.get("imputer")
-    imputer = instantiate(imputer_cfg) if imputer_cfg else None
-    encoders = [instantiate(encoder) for encoder in cfg.encoding.encoders]
-
-    numeric, categorical, ordinal = resolve_feature_columns(
-        cfg.groups, cfg.feature_set
-    )
-    cat_columns = categorical_columns(categorical, ordinal)
-
-    native_categorical = cfg.preprocessing.get("native_categorical", False)
-    estimator = instantiate(cfg.model.estimator)
-    cat_arg = cfg.model.get("cat_feature_arg")
-    if cat_arg:
-        estimator.set_params(**{cat_arg: tuple(cat_columns)})
-        native_categorical = True
-
-    pipeline = build_pipeline(
-        numeric=numeric,
-        categorical=categorical,
-        ordinal=ordinal,
-        estimator=estimator,
-        imputer=imputer,
-        encoders=encoders,
-        scale=cfg.feature_set.scale,
-        native_categorical=native_categorical,
-    )
-
-    return pipeline, numeric + cat_columns
+    spec = OmegaConf.create({
+        "seed": cfg.seed,
+        "estimator": cfg.model.estimator,
+        "cat_feature_arg": cfg.model.get("cat_feature_arg"),
+        "feature_set": cfg.feature_set,
+        "imputer": cfg.imputation.get("imputer"),
+        "encoders": cfg.encoding.encoders,
+        "native_categorical": cfg.preprocessing.get("native_categorical", False),
+    })
+    return build_base_pipeline(spec, cfg.groups)

@@ -23,13 +23,9 @@ def _resolve_model_uri(raw_uri: str, client: MlflowClient) -> str:
     if alias_or_version.isdigit():
         return raw_uri
 
-    try:
-        v = client.get_model_version_by_alias(model_name, alias_or_version)
-        resolved = f"models:/{model_name}/{v.version}"
-        print(f"  alias '{alias_or_version}' → version {v.version}")
-        return resolved
-    except Exception:
-        return raw_uri
+    v = client.get_model_version_by_alias(model_name, alias_or_version)
+    print(f"  alias '{alias_or_version}' → version {v.version}")
+    return f"models:/{model_name}/{v.version}"
 
 
 def _submission_filename(client: MlflowClient, run_id: str) -> str:
