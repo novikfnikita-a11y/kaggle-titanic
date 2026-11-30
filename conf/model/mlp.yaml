@@ -12,8 +12,6 @@ estimator:
     _target_: torch.optim.Adam
     lr: 0.001
     weight_decay: 0.0
-  loss:
-    _target_: torch.nn.BCEWithLogitsLoss
   scheduler: null
   scheduler_interval: epoch
   epochs: 100

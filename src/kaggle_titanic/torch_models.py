@@ -13,8 +13,8 @@ from torch.utils.data import DataLoader, TensorDataset
 
 
 class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
-    """Бинарный режим (BCEWithLogitsLoss) даёт 1 логит, многоклассовый — по
-    логиту на класс. scheduler_interval: "epoch" | "step".
+    """Бинарная классификация: один выход + BCEWithLogitsLoss, sigmoid на инференсе.
+    scheduler_interval: "epoch" | "step".
     """
 
     def __init__(
@@ -24,7 +24,6 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         batchnorm: bool = False,
         dropout: float = 0.0,
         optimizer=None,
-        loss=None,
         scheduler=None,
         scheduler_interval: str = "epoch",
         epochs: int = 50,
@@ -37,7 +36,6 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         self.batchnorm = batchnorm
         self.dropout = dropout
         self.optimizer = optimizer
-        self.loss = loss
         self.scheduler = scheduler
         self.scheduler_interval = scheduler_interval
         self.epochs = epochs
@@ -45,8 +43,8 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         self.random_state = random_state
         self.device = device
 
-    def _build_network(self, n_features: int, n_outputs: int) -> nn.Module:
-        """n_outputs логитов (1 для BCE, 2 для бинарной CE, K для многоклассовой)."""
+    def _build_network(self, n_features: int) -> nn.Module:
+        """Вход -> скрытые слои -> 1 логит."""
         layers: list[nn.Module] = []
         prev = n_features
         for size in self.hidden_sizes:
@@ -57,7 +55,7 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
             if self.dropout > 0:
                 layers.append(nn.Dropout(self.dropout))
             prev = size
-        layers.append(nn.Linear(prev, n_outputs))
+        layers.append(nn.Linear(prev, 1))
         return nn.Sequential(*layers)
 
     @staticmethod
@@ -70,17 +68,15 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
         torch.manual_seed(self.random_state)
         np.random.seed(self.random_state)
 
-        self.loss_fn_ = instantiate(self.loss)
-        self.binary_ = isinstance(self.loss_fn_, nn.BCEWithLogitsLoss)
+        loss_fn = nn.BCEWithLogitsLoss()
 
         X = self._to_dense(X)
-        y = np.asarray(y).astype(np.float32 if self.binary_ else np.int64)
+        y = np.asarray(y).astype(np.float32)
 
         self.classes_ = np.array([0, 1])
         self.n_features_in_ = X.shape[1]
 
-        n_outputs = 1 if self.binary_ else 2
-        self.net_ = self._build_network(X.shape[1], n_outputs).to(self.device)
+        self.net_ = self._build_network(X.shape[1]).to(self.device)
 
         optimizer = instantiate(self.optimizer, params=self.net_.parameters())
 
@@ -111,10 +107,8 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
                 target = target.to(self.device)
 
                 optimizer.zero_grad()
-                logits = self.net_(features)
-                if self.binary_:
-                    logits = logits.squeeze(1)
-                batch_loss = self.loss_fn_(logits, target)
+                logits = self.net_(features).squeeze(1)
+                batch_loss = loss_fn(logits, target)
                 batch_loss.backward()
                 optimizer.step()
 
@@ -134,10 +128,7 @@ class TorchMLPClassifier(BaseEstimator, ClassifierMixin):
             logits = self.net_(
                 torch.as_tensor(X, dtype=torch.float32, device=self.device)
             )
-            if self.binary_:
-                positive = torch.sigmoid(logits.squeeze(1))
-            else:
-                positive = torch.softmax(logits, dim=1)[:, 1]
+            positive = torch.sigmoid(logits.squeeze(1))
         positive = positive.cpu().numpy()
         return np.column_stack([1 - positive, positive])
 
