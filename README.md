@@ -75,9 +75,8 @@ uv run main.py model=mlp model.estimator.hidden_sizes=[128,64,32] model.estimato
 uv run main.py model=mlp 'model.estimator.activation={_target_:torch.nn.GELU}'
 uv run main.py model=mlp 'model.estimator.optimizer={_target_:torch.optim.AdamW,lr:0.0003,weight_decay:0.0001}'
 uv run main.py model=mlp 'model.estimator.scheduler={_target_:torch.optim.lr_scheduler.CosineAnnealingLR,T_max:100}'
-uv run main.py model=mlp 'model.estimator.loss={_target_:torch.nn.CrossEntropyLoss}' model.estimator.epochs=200
 
-estimator это kaggle_titanic.torch_models.TorchMLPClassifier, дефолты в conf/model/mlp.yaml. скалярные ручки: hidden_sizes (список размеров слоёв), dropout, batchnorm, epochs, batch_size, scheduler_interval (epoch|step), device. компоненты как _target_: activation (torch.nn.*), optimizer (torch.optim.*), loss (BCEWithLogitsLoss|CrossEntropyLoss), scheduler (любой torch lr_scheduler или null; шаг задаётся scheduler_interval). 
+estimator это kaggle_titanic.torch_models.TorchMLPClassifier, дефолты в conf/model/mlp.yaml. скалярные ручки: hidden_sizes (список размеров слоёв), dropout, batchnorm, epochs, batch_size, scheduler_interval (epoch|step), device. компоненты как _target_: activation (torch.nn.*), optimizer (torch.optim.*), scheduler (любой torch lr_scheduler или null; шаг задаётся scheduler_interval). 
 
 ран идентифицируется по run_id. (имя дефолтное у рана это {model}_{feature_set}_{config_hash})
 
